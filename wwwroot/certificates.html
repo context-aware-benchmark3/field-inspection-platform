@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Certificates | FieldSafe Inspections</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div id="app-header"></div>
+  <main class="container">
+    <h1>Compliance certificates</h1>
+    <p class="lead">Certificates issued when an inspection is signed off with a passing score.</p>
+    <div class="card">
+      <table>
+        <thead><tr><th>Number</th><th>Site</th><th>Inspection</th><th>Issued</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    let me;
+
+    async function load() {
+      const items = await api('/api/certificates');
+      const reviewer = hasRole(me, 'lead', 'admin');
+      document.getElementById('rows').innerHTML = items.map(c => `
+        <tr>
+          <td>${esc(c.number)}</td><td>${esc(c.siteName)}</td><td>#${c.inspectionId}</td>
+          <td>${fmtDate(c.issuedAt)}</td><td>${fmtDate(c.expiresOn)}</td>
+          <td>${c.revoked ? badge('revoked') + `<br><span class="muted">${esc(c.revokedReason)}</span>` : badge('active')}</td>
+          <td>${reviewer && !c.revoked ? `<button class="danger" data-revoke="${c.id}">Revoke</button>` : ''}</td>
+        </tr>`).join('') || '<tr><td colspan="7" class="muted">No certificates issued yet.</td></tr>';
+    }
+
+    (async () => {
+      me = await boot();
+      await load();
+      document.getElementById('rows').addEventListener('click', async e => {
+        const id = e.target.dataset.revoke;
+        if (!id) return;
+        const reason = prompt('Reason for revoking this certificate:');
+        if (!reason) return;
+        try {
+          await api(`/api/certificates/${id}/revoke`, { method: 'POST', body: JSON.stringify({ reason }) });
+          toast('Certificate revoked.');
+          await load();
+        } catch (err) { toast(err.message, true); }
+      });
+    })();
+  </script>
+</body>
+</html>

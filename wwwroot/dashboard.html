@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Dashboard | FieldSafe Inspections</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div id="app-header"></div>
+  <main class="container">
+    <h1>Dashboard</h1>
+    <p class="lead" id="scope"></p>
+    <div class="grid">
+      <div class="stat"><div class="value" id="s-scheduled">-</div><div class="label">Scheduled inspections</div></div>
+      <div class="stat"><div class="value" id="s-submitted">-</div><div class="label">Awaiting sign-off</div></div>
+      <div class="stat"><div class="value" id="s-signed">-</div><div class="label">Signed off</div></div>
+      <div class="stat"><div class="value" id="s-mine">-</div><div class="label">Assigned to me</div></div>
+      <div class="stat"><div class="value" id="s-certs">-</div><div class="label">Active certificates</div></div>
+    </div>
+    <div class="card">
+      <h2>Upcoming work</h2>
+      <table>
+        <thead><tr><th>#</th><th>Site</th><th>Inspector</th><th>Scheduled</th><th>Status</th></tr></thead>
+        <tbody id="upcoming"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    (async () => {
+      const me = await boot();
+      document.getElementById('scope').textContent = hasRole(me, 'inspector') ? `Inspections in the ${me.region} region.` : 'Inspections across all regions.';
+      const s = await api('/api/dashboard');
+      document.getElementById('s-scheduled').textContent = s.scheduled;
+      document.getElementById('s-submitted').textContent = s.submitted;
+      document.getElementById('s-signed').textContent = s.signedOff;
+      document.getElementById('s-mine').textContent = s.assignedToMe;
+      document.getElementById('s-certs').textContent = s.activeCertificates;
+      const items = (await api('/api/inspections')).filter(i => i.status !== 'signed_off').slice(0, 8);
+      document.getElementById('upcoming').innerHTML = items.map(i => `
+        <tr><td>${i.id}</td><td>${esc(i.siteName)}</td><td>${esc(i.inspectorName)}</td><td>${fmtDate(i.scheduledFor)}</td><td>${badge(i.status)}</td></tr>`).join('')
+        || '<tr><td colspan="5" class="muted">Nothing pending.</td></tr>';
+    })();
+  </script>
+</body>
+</html>

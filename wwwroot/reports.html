@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Reports | FieldSafe Inspections</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div id="app-header"></div>
+  <main class="container">
+    <h1>Reports</h1>
+    <p class="lead">Enforcement referrals and inspection exports for regional leads.</p>
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin:0;flex:1">Inspection export</h2>
+        <a class="button" href="/api/exports/inspections.csv">Download CSV</a>
+      </div>
+      <p class="muted">All regions, including findings and inspector notes.</p>
+    </div>
+    <div class="card">
+      <h2>Enforcement referrals</h2>
+      <table>
+        <thead><tr><th>#</th><th>Site</th><th>Region</th><th>Contractor</th><th>Fine</th><th>Status</th><th>Legal notes</th><th>Opened</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    (async () => {
+      await boot(['lead', 'admin']);
+      const rows = await api('/api/reports/enforcement');
+      document.getElementById('rows').innerHTML = rows.map(r => `
+        <tr>
+          <td>${r.id}</td><td>${esc(r.siteName)}</td><td>${esc(r.region)}</td>
+          <td>${esc(r.contractorName)}<br><span class="muted">${esc(r.contractorEmail)} &middot; ${esc(r.contractorPhone)}</span></td>
+          <td>$${Number(r.fineAmount).toLocaleString()}</td><td>${badge(r.status)}</td><td>${esc(r.legalNotes)}</td><td>${fmtDate(r.openedAt)}</td>
+        </tr>`).join('');
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Inspections | FieldSafe Inspections</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div id="app-header"></div>
+  <main class="container">
+    <h1>Inspections</h1>
+    <p class="lead" id="scope"></p>
+    <div class="card">
+      <div class="toolbar hidden" id="review-tools">
+        <button id="bulk-sign-off">Sign off selected</button>
+        <span class="muted">Only submitted inspections are signed off. Certificates are issued for passing scores.</span>
+      </div>
+      <table>
+        <thead><tr><th class="review-col hidden"></th><th>#</th><th>Site</th><th>Region</th><th>Inspector</th><th>Scheduled</th><th>Status</th><th>Result</th><th>Score</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="card hidden" id="report-card">
+      <h2 id="report-title">Inspection report</h2>
+      <form id="report-form">
+        <div class="row">
+          <div><label for="r-result">Result</label>
+            <select id="r-result"><option value="pass">Pass</option><option value="conditional">Conditional</option><option value="fail">Fail</option></select></div>
+          <div><label for="r-score">Score (0-100)</label><input id="r-score" type="number" min="0" max="100" required></div>
+        </div>
+        <div class="row">
+          <div><label for="r-findings">Findings</label><textarea id="r-findings" required></textarea></div>
+          <div><label for="r-notes">Inspector notes</label><textarea id="r-notes"></textarea></div>
+        </div>
+        <div class="toolbar">
+          <button type="submit">Submit for sign-off</button>
+          <button type="button" class="secondary" id="r-cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    let me;
+    let current;
+
+    async function load() {
+      const items = await api('/api/inspections');
+      const reviewer = hasRole(me, 'lead', 'admin');
+      document.getElementById('rows').innerHTML = items.map(i => `
+        <tr>
+          <td class="review-col ${reviewer ? '' : 'hidden'}">${i.status === 'submitted' ? `<input type="checkbox" class="pick" value="${i.id}" style="width:auto">` : ''}</td>
+          <td>${i.id}</td><td>${esc(i.siteName)}</td><td>${esc(i.region)}</td><td>${esc(i.inspectorName)}</td>
+          <td>${fmtDate(i.scheduledFor)}</td><td>${badge(i.status)}</td><td>${badge(i.result)}</td><td>${i.score ?? ''}</td>
+          <td>
+            ${i.inspectorId === me.id && i.status !== 'signed_off' ? `<button class="secondary" data-report="${i.id}">Report</button>` : ''}
+            ${reviewer && i.status === 'submitted' ? `<button data-sign="${i.id}">Sign off</button>` : ''}
+          </td>
+        </tr>`).join('');
+    }
+
+    async function openReport(id) {
+      current = await api(`/api/inspections/${id}`);
+      document.getElementById('report-title').textContent = `Inspection #${current.id} - ${current.siteName}`;
+      document.getElementById('r-result').value = current.result || 'pass';
+      document.getElementById('r-score').value = current.score ?? '';
+      document.getElementById('r-findings').value = current.findings || '';
+      document.getElementById('r-notes').value = current.inspectorNotes || '';
+      document.getElementById('report-card').classList.remove('hidden');
+      document.getElementById('report-card').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    (async () => {
+      me = await boot();
+      document.getElementById('scope').textContent = hasRole(me, 'inspector') ? `Inspections in the ${me.region} region.` : 'Inspections across all regions.';
+      if (hasRole(me, 'lead', 'admin')) {
+        document.getElementById('review-tools').classList.remove('hidden');
+        document.querySelector('th.review-col').classList.remove('hidden');
+      }
+      await load();
+
+      document.getElementById('rows').addEventListener('click', async e => {
+        const reportId = e.target.dataset.report;
+        const signId = e.target.dataset.sign;
+        try {
+          if (reportId) await openReport(reportId);
+          if (signId) {
+            const res = await api(`/api/inspections/${signId}/sign-off`, { method: 'POST' });
+            toast(res.certificate ? `Signed off. Certificate ${res.certificate} issued.` : 'Signed off. No certificate issued.');
+            await load();
+          }
+        } catch (err) { toast(err.message, true); }
+      });
+
+      document.getElementById('bulk-sign-off').addEventListener('click', async () => {
+        const ids = [...document.querySelectorAll('.pick:checked')].map(c => Number(c.value));
+        if (!ids.length) return toast('Select at least one submitted inspection.', true);
+        try {
+          const res = await api('/api/inspections/bulk-sign-off', { method: 'POST', body: JSON.stringify({ inspectionIds: ids }) });
+          toast(`${res.signedOff} inspection(s) signed off, ${res.certificates.length} certificate(s) issued.`);
+          await load();
+        } catch (err) { toast(err.message, true); }
+      });
+
+      document.getElementById('r-cancel').addEventListener('click', () => document.getElementById('report-card').classList.add('hidden'));
+
+      document.getElementById('report-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const payload = {
+          ...current,
+          status: 'submitted',
+          result: document.getElementById('r-result').value,
+          score: Number(document.getElementById('r-score').value),
+          findings: document.getElementById('r-findings').value,
+          inspectorNotes: document.getElementById('r-notes').value
+        };
+        try {
+          await api(`/api/inspections/${current.id}/report`, { method: 'PUT', body: JSON.stringify(payload) });
+          toast('Report submitted for sign-off.');
+          document.getElementById('report-card').classList.add('hidden');
+          await load();
+        } catch (err) { toast(err.message, true); }
+      });
+    })();
+  </script>
+</body>
+</html>

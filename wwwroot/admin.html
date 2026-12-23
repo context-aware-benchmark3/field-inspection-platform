@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Administration | FieldSafe Inspections</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div id="app-header"></div>
+  <main class="container">
+    <h1>Administration</h1>
+    <p class="lead">Certification rules and the platform audit trail.</p>
+    <div class="card">
+      <h2>Certification settings</h2>
+      <form id="settings-form">
+        <div class="row">
+          <div><label for="s-threshold">Minimum score for a certificate</label><input id="s-threshold" type="number" min="0" max="100" required></div>
+          <div><label for="s-validity">Certificate validity (months)</label><input id="s-validity" type="number" min="1" max="60" required></div>
+        </div>
+        <button type="submit">Save settings</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Audit log</h2>
+      <table>
+        <thead><tr><th>When</th><th>Staff member</th><th>Action</th><th>Target</th><th>IP address</th></tr></thead>
+        <tbody id="audit"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    async function loadAudit() {
+      const events = await api('/api/audit');
+      document.getElementById('audit').innerHTML = events.map(e => `
+        <tr><td>${new Date(e.createdAt).toLocaleString()}</td><td>${esc(e.actor)}<br><span class="muted">${esc(e.actorEmail)}</span></td>
+        <td>${esc(e.action)}</td><td>${esc(e.target)}</td><td>${esc(e.ipAddress)}</td></tr>`).join('');
+    }
+
+    (async () => {
+      await boot(['admin']);
+      const s = await api('/api/admin/settings');
+      document.getElementById('s-threshold').value = s.passThreshold;
+      document.getElementById('s-validity').value = s.certificateValidityMonths;
+      await loadAudit();
+
+      document.getElementById('settings-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        try {
+          await api('/api/admin/settings', {
+            method: 'PUT',
+            body: JSON.stringify({
+              passThreshold: Number(document.getElementById('s-threshold').value),
+              certificateValidityMonths: Number(document.getElementById('s-validity').value)
+            })
+          });
+          toast('Settings saved.');
+          await loadAudit();
+        } catch (err) { toast(err.message, true); }
+      });
+    })();
+  </script>
+</body>
+</html>

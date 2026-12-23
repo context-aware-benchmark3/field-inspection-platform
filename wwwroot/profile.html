@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Profile | FieldSafe Inspections</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div id="app-header"></div>
+  <main class="container">
+    <h1>My profile</h1>
+    <p class="lead">Contact details shown to leads and dispatch.</p>
+    <div class="card">
+      <form id="profile-form">
+        <div class="row">
+          <div><label for="p-name">Full name</label><input id="p-name" required></div>
+          <div><label for="p-phone">Phone</label><input id="p-phone"></div>
+        </div>
+        <div class="row">
+          <div><label>Email</label><input id="p-email" disabled></div>
+          <div><label>Role</label><input id="p-role" disabled></div>
+          <div><label>Region</label><input id="p-region" disabled></div>
+        </div>
+        <button type="submit">Save profile</button>
+      </form>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    let profile;
+
+    function fill(p) {
+      profile = p;
+      document.getElementById('p-name').value = p.fullName;
+      document.getElementById('p-phone').value = p.phone;
+      document.getElementById('p-email').value = p.email;
+      document.getElementById('p-role').value = p.role;
+      document.getElementById('p-region').value = p.region;
+    }
+
+    (async () => {
+      await boot();
+      fill(await api('/api/profile'));
+      document.getElementById('profile-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const payload = { ...profile, fullName: document.getElementById('p-name').value, phone: document.getElementById('p-phone').value };
+        try {
+          fill(await api('/api/profile', { method: 'PUT', body: JSON.stringify(payload) }));
+          toast('Profile saved.');
+        } catch (err) { toast(err.message, true); }
+      });
+    })();
+  </script>
+</body>
+</html>
